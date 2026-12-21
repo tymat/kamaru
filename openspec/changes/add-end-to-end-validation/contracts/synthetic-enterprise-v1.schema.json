@@ -1,0 +1,784 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kamaru.dev/contracts/synthetic-enterprise-v1.schema.json",
+  "title": "Kamaru Synthetic Enterprise Contract Manifest, Version 1",
+  "description": "Pre-implementation normative manifest for the separate synthetic-enterprise artifact. The expected_answer definition is also used to validate each referenced expected/*.json file.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "contract_version",
+    "enterprise_version",
+    "artifact",
+    "seed",
+    "services",
+    "principals",
+    "datasets",
+    "ontologies",
+    "cases"
+  ],
+  "properties": {
+    "contract_version": {
+      "const": 1
+    },
+    "enterprise_version": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reference",
+        "digest"
+      ],
+      "properties": {
+        "reference": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "description": "Immutable OCI repository@sha256:digest reference or pinned source release"
+        },
+        "digest": {
+          "$ref": "#/$defs/image_digest"
+        },
+        "source_archive_sha256": {
+          "$ref": "#/$defs/sha256"
+        }
+      }
+    },
+    "seed": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9223372036854775807
+    },
+    "services": {
+      "type": "array",
+      "minItems": 2,
+      "items": {
+        "$ref": "#/$defs/service"
+      },
+      "allOf": [
+        {
+          "contains": {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "crm"
+              }
+            }
+          }
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "messaging"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "principals": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/principal"
+      }
+    },
+    "datasets": {
+      "type": "array",
+      "minItems": 3,
+      "items": {
+        "$ref": "#/$defs/dataset"
+      },
+      "allOf": [
+        {
+          "contains": {
+            "type": "object",
+            "required": [
+              "scale"
+            ],
+            "properties": {
+              "scale": {
+                "const": "fixture"
+              }
+            }
+          }
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": [
+              "scale"
+            ],
+            "properties": {
+              "scale": {
+                "const": "baseline"
+              }
+            }
+          }
+        },
+        {
+          "contains": {
+            "type": "object",
+            "required": [
+              "scale"
+            ],
+            "properties": {
+              "scale": {
+                "const": "stress"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ontologies": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/ontology"
+      }
+    },
+    "cases": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/case"
+      }
+    }
+  },
+  "$defs": {
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1024,
+      "pattern": "^(?!.*[.][.])(?![/\\\\]).+$",
+      "description": "Conservative relative path; absolute paths, parent traversal, and names containing .. are rejected before normalization"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{64}$"
+    },
+    "image_digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "type",
+        "image",
+        "digest",
+        "port",
+        "health"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "maxLength": 63
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "crm",
+            "messaging",
+            "support"
+          ]
+        },
+        "image": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048
+        },
+        "digest": {
+          "$ref": "#/$defs/image_digest"
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "health": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "path",
+            "interval_ms",
+            "timeout_ms"
+          ],
+          "properties": {
+            "path": {
+              "type": "string",
+              "pattern": "^/[A-Za-z0-9._~!$&'()*+,;=:@%/-]*$",
+              "maxLength": 256
+            },
+            "interval_ms": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "timeout_ms": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "principal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "tenant_slug",
+        "accounts"
+      ],
+      "properties": {
+        "tenant_slug": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9-]*$",
+          "maxLength": 63
+        },
+        "accounts": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "email",
+              "role_template",
+              "credential_ref"
+            ],
+            "properties": {
+              "email": {
+                "type": "string",
+                "format": "email",
+                "maxLength": 320
+              },
+              "role_template": {
+                "type": "string",
+                "enum": [
+                  "tenant_admin",
+                  "ontology_publisher",
+                  "orchestrator_executor",
+                  "auditor",
+                  "operations_observer"
+                ]
+              },
+              "credential_ref": {
+                "type": "string",
+                "pattern": "^synthetic/[a-z0-9][a-z0-9._/-]*$",
+                "maxLength": 256,
+                "description": "Name in the synthetic test secret store; never a credential value"
+              },
+              "token_capabilities": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_.]*$"
+                }
+              },
+              "ontology_ids": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "dataset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "path",
+        "media_type",
+        "source_sha256",
+        "source_bytes",
+        "sha256",
+        "triple_count",
+        "scale"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9._-]*$",
+          "maxLength": 128
+        },
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "media_type": {
+          "type": "string",
+          "enum": [
+            "text/turtle",
+            "application/n-triples",
+            "application/rdf+xml"
+          ]
+        },
+        "source_sha256": {
+          "$ref": "#/$defs/sha256",
+          "description": "SHA-256 of exact packaged source bytes, checked before RDF parsing"
+        },
+        "source_bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Exact packaged source byte count, checked before RDF parsing"
+        },
+        "sha256": {
+          "$ref": "#/$defs/sha256",
+          "description": "SHA-256 of canonical N-Quads bytes, checked only after parsing and recorded canonicalization"
+        },
+        "triple_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "scale": {
+          "type": "string",
+          "enum": [
+            "fixture",
+            "baseline",
+            "stress"
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "scale"
+            ],
+            "properties": {
+              "scale": {
+                "const": "baseline"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "triple_count": {
+                "const": 1000000
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "scale"
+            ],
+            "properties": {
+              "scale": {
+                "const": "stress"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "triple_count": {
+                "const": 5000000
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ontology": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "dataset_id",
+        "policy_path",
+        "default"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9._-]*$",
+          "maxLength": 128
+        },
+        "dataset_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9._-]*$",
+          "maxLength": 128
+        },
+        "policy_path": {
+          "$ref": "#/$defs/path"
+        },
+        "default": {
+          "type": "boolean"
+        }
+      }
+    },
+    "case": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "kind",
+        "dataset_id",
+        "expected_path",
+        "input"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9._-]*$",
+          "maxLength": 128
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "query",
+            "traversal",
+            "reasoning",
+            "inconsistency",
+            "memory",
+            "semantic",
+            "security",
+            "lifecycle"
+          ]
+        },
+        "dataset_id": {
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9._-]*$",
+          "maxLength": 128
+        },
+        "program_path": {
+          "$ref": "#/$defs/path"
+        },
+        "expected_path": {
+          "$ref": "#/$defs/path"
+        },
+        "input": {
+          "type": "object",
+          "description": "Case-specific non-secret options, symbolic fixture IDs/IRIs resolved through captured public-operation mappings, overlay/rule selections, HTTP expectations, lineage assertions, and no-partial-commit assertions"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "query",
+                  "traversal",
+                  "reasoning",
+                  "inconsistency",
+                  "memory",
+                  "semantic"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "program_path"
+            ]
+          }
+        }
+      ]
+    },
+    "expected_answer": {
+      "title": "Kamaru Synthetic Enterprise Expected Answer, Version 1",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "kind"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "execution_outcome": {
+          "type": "string",
+          "enum": [
+            "succeeded",
+            "failed",
+            "cancelled",
+            "timed_out"
+          ],
+          "description": "Required for non-security kinds as specified; a security case uses exactly one of execution_outcome or a non-null http_error"
+        },
+        "result": {
+          "description": "Versioned DSL JSON value or null; integer and reference tags follow Kamaru's value contracts"
+        },
+        "candidate_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "forbidden_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "reasoning_outcome": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "complete",
+            "incomplete",
+            "inconsistent",
+            null
+          ]
+        },
+        "complete": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "trust": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "base",
+            "model_asserted",
+            "derived",
+            "mixed",
+            null
+          ]
+        },
+        "required_event_types": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_.]*$"
+          }
+        },
+        "base_digest_unchanged": {
+          "type": "boolean"
+        },
+        "kind": {
+          "type": "string",
+          "enum": [
+            "query",
+            "traversal",
+            "reasoning",
+            "inconsistency",
+            "memory",
+            "semantic",
+            "security",
+            "lifecycle"
+          ],
+          "description": "Must exactly match the referencing manifest case kind; the harness checks this cross-file invariant"
+        },
+        "http_error": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "code"
+          ],
+          "properties": {
+            "status": {
+              "type": "integer",
+              "minimum": 400,
+              "maximum": 599
+            },
+            "code": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          "description": "Expected HTTP rejection for a security case, or null when execution_outcome is used"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "query",
+                  "traversal"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "execution_outcome",
+              "result",
+              "base_digest_unchanged"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "reasoning",
+                  "inconsistency"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "execution_outcome",
+              "result",
+              "reasoning_outcome",
+              "complete",
+              "trust",
+              "required_event_types",
+              "base_digest_unchanged"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "memory"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "execution_outcome",
+              "result"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "semantic"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "execution_outcome",
+              "candidate_ids",
+              "forbidden_ids"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "lifecycle"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "execution_outcome",
+              "required_event_types"
+            ]
+          }
+        },
+        {
+          "if": {
+            "required": [
+              "kind"
+            ],
+            "properties": {
+              "kind": {
+                "const": "security"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "forbidden_ids",
+              "required_event_types"
+            ],
+            "oneOf": [
+              {
+                "required": [
+                  "execution_outcome"
+                ],
+                "not": {
+                  "required": [
+                    "http_error"
+                  ],
+                  "properties": {
+                    "http_error": {
+                      "type": "object"
+                    }
+                  }
+                }
+              },
+              {
+                "required": [
+                  "http_error"
+                ],
+                "properties": {
+                  "http_error": {
+                    "type": "object"
+                  }
+                },
+                "not": {
+                  "required": [
+                    "execution_outcome"
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "description": "Expected files require schema_version/kind and case-conditional fields. The harness validates this definition and checks that kind matches the manifest case. Security cases expect exactly one execution_outcome or non-null http_error."
+    }
+  }
+}

@@ -1,0 +1,1300 @@
+{
+  "openapi": "3.1.0",
+  "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+  "info": {
+    "title": "Kamaru Orchestrator API",
+    "version": "1.0.0",
+    "description": "Normative version 1 session and asynchronous execution interface for the add-execution-api change. This is a pre-implementation specification. All resource identifiers are server-issued UUIDs. Request object unknown fields are rejected. Response objects may gain compatible optional fields in a future 1.x revision. Session creation and submission use account/session-scoped idempotency; accepted authorization evidence does not replace current execution-eligibility checks."
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Deployment-relative base URL"
+    }
+  ],
+  "security": [
+    {
+      "bearerToken": []
+    }
+  ],
+  "tags": [
+    {
+      "name": "sessions"
+    },
+    {
+      "name": "executions"
+    }
+  ],
+  "paths": {
+    "/api/v1/sessions": {
+      "post": {
+        "tags": [
+          "sessions"
+        ],
+        "operationId": "createSession",
+        "summary": "Create a snapshot-pinned session",
+        "description": "Requires executions.create and matching ontology policy for the current owning account. When snapshot_id is omitted, the current ready default is resolved exactly once.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSessionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Session created",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ]
+      }
+    },
+    "/api/v1/sessions/{session_id}": {
+      "get": {
+        "tags": [
+          "sessions"
+        ],
+        "operationId": "getSession",
+        "summary": "Inspect a session and a bounded execution page",
+        "description": "Requires executions.read, matching ontology policy, and owning-account scope or additional cross-account accounts.manage. Resuming a session never changes its pinned snapshot.",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UUID"
+            }
+          },
+          {
+            "$ref": "#/components/parameters/PageCursor"
+          },
+          {
+            "$ref": "#/components/parameters/PageLimit"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Session detail",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      }
+    },
+    "/api/v1/executions": {
+      "post": {
+        "tags": [
+          "executions"
+        ],
+        "operationId": "submitExecution",
+        "summary": "Statically validate and enqueue a DSL execution",
+        "description": "Owning-account submission only. Requires executions.create and the statically discovered operation capabilities under current source policies. An identical retry returns ExecutionState without read-protected result, artifact, terminal error, or resource detail. Invalid DSL is rejected with 422 and is not assigned an execution ID.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SubmitExecutionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Original execution accepted or recovered through idempotency",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionState"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "422": {
+            "$ref": "#/components/responses/ValidationFailed"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      }
+    },
+    "/api/v1/executions/{execution_id}": {
+      "get": {
+        "tags": [
+          "executions"
+        ],
+        "operationId": "getExecution",
+        "summary": "Poll persisted execution status",
+        "description": "Requires executions.read, matching ontology policy, and owning-account scope or additional cross-account accounts.manage. Succeeded detail requires result, artifacts, ended_at, and resources; failed/cancelled/timed-out detail requires error, ended_at, and resources. Nonterminal responses never include execution-local bindings.",
+        "parameters": [
+          {
+            "name": "execution_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UUID"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Current persisted execution state",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionDetail"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      }
+    },
+    "/api/v1/executions/{execution_id}/cancel": {
+      "post": {
+        "tags": [
+          "executions"
+        ],
+        "operationId": "cancelExecution",
+        "summary": "Request or observe execution cancellation",
+        "description": "Requires executions.cancel, matching ontology policy, and owning-account scope or additional cross-account accounts.manage. The 202 ExecutionState reports observed persisted identity/state/timestamps/audit reference only, not terminal detail. Poll with execution-read authority for detail.",
+        "parameters": [
+          {
+            "name": "execution_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UUID"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Observed execution state after the cancellation request",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecutionState"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{session_id}/close": {
+      "post": {
+        "tags": [
+          "sessions"
+        ],
+        "operationId": "closeSession",
+        "summary": "Idempotently close a session",
+        "description": "Requires executions.cancel, current source policy, central ownership or additional cross-account accounts.manage, and expected_lifecycle_version. Exact last-action replay or same-state close at current version is a no-op; deleted-to-close at current version is a no-op; every other stale version returns 409. Close prevents/cancels work without exposing deleted payloads.",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UUID"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionLifecycleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Current session lifecycle state",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      }
+    },
+    "/api/v1/sessions/{session_id}/delete": {
+      "post": {
+        "tags": [
+          "sessions"
+        ],
+        "operationId": "deleteSession",
+        "summary": "Idempotently delete a session",
+        "description": "Requires executions.cancel plus memory.delete, current source policy, central ownership or additional cross-account accounts.manage, and expected_lifecycle_version. Closed-to-delete at current version advances once; exact last-action replay or same-state delete at current version is a no-op; every other stale version returns 409. Delete tombstones and schedules dependent cleanup without rewriting audit evidence.",
+        "parameters": [
+          {
+            "name": "session_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/UUID"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SessionLifecycleRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Current session lifecycle state",
+            "headers": {
+              "X-Request-Id": {
+                "$ref": "#/components/headers/RequestId"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Session"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/Conflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayloadTooLarge"
+          },
+          "415": {
+            "$ref": "#/components/responses/UnsupportedMediaType"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "500": {
+            "$ref": "#/components/responses/Internal"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerToken": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "KamaruToken",
+        "description": "Opaque account-bound API token. Tenant, account, role, and scope are resolved by the server."
+      }
+    },
+    "parameters": {
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": true,
+        "description": "Client-generated opaque key. Session creation is scoped to tenant/account/ontology; submission is scoped to tenant/account/session. 1\u2013255 visible ASCII characters.",
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "pattern": "^[!-~]+$"
+        }
+      },
+      "PageCursor": {
+        "name": "cursor",
+        "in": "query",
+        "required": false,
+        "description": "Opaque keyset cursor bound to tenant, resource, normalized filters, and index version.",
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096
+        }
+      },
+      "PageLimit": {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "description": "Positive requested page size. The system-governed ceiling applies; no universal numeric production default is fixed by this contract.",
+        "schema": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "headers": {
+      "RequestId": {
+        "required": true,
+        "description": "Server-generated request correlation identifier.",
+        "schema": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      }
+    },
+    "responses": {
+      "BadRequest": {
+        "$ref": "#/components/responses/Error400"
+      },
+      "Error400": {
+        "description": "Malformed request envelope or JSON",
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            },
+            "example": {
+              "error": {
+                "code": "malformed_request",
+                "message": "The request is invalid.",
+                "details": {},
+                "request_id": "req_01J5M2E5M6J6X8ZK6Z3Z3E3K7W"
+              }
+            }
+          }
+        }
+      },
+      "Unauthorized": {
+        "description": "Missing, malformed, unknown, expired, revoked, or disabled credential",
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "Forbidden": {
+        "description": "Authenticated principal is not authorized",
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "NotFound": {
+        "description": "Resource is absent, not ready, outside the tenant, or hidden by resource-scope rules",
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "Conflict": {
+        "description": "Idempotency fingerprint or resource state conflict",
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "PayloadTooLarge": {
+        "description": "HTTP request-body ceiling exceeded",
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "UnsupportedMediaType": {
+        "description": "Request content type is not UTF-8 application/json",
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "ValidationFailed": {
+        "description": "Semantic, limit, parameter, or DSL validation failure",
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "RateLimited": {
+        "description": "Request-rate, queue, or concurrency admission limit exceeded",
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          },
+          "Retry-After": {
+            "required": false,
+            "description": "Retry delay in seconds when known",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]+$"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      },
+      "Internal": {
+        "description": "Safe internal failure; no stacktrace, host path, secret, or raw internal term",
+        "headers": {
+          "X-Request-Id": {
+            "$ref": "#/components/headers/RequestId"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/ErrorEnvelope"
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "UUID": {
+        "type": "string",
+        "format": "uuid",
+        "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+      },
+      "Timestamp": {
+        "type": "string",
+        "format": "date-time",
+        "pattern": "Z$",
+        "description": "UTC RFC 3339 timestamp serialized with a trailing Z"
+      },
+      "ExecutionStatus": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "running",
+          "succeeded",
+          "failed",
+          "cancelled",
+          "timed_out"
+        ]
+      },
+      "CreateSessionRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ontology_id"
+        ],
+        "properties": {
+          "ontology_id": {
+            "$ref": "#/components/schemas/UUID"
+          },
+          "snapshot_id": {
+            "$ref": "#/components/schemas/UUID"
+          }
+        }
+      },
+      "SubmitExecutionRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "session_id",
+          "source"
+        ],
+        "properties": {
+          "session_id": {
+            "$ref": "#/components/schemas/UUID"
+          },
+          "source": {
+            "type": "string",
+            "minLength": 1,
+            "description": "UTF-8 DSL source; source-byte ceiling is checked after UTF-8 decoding"
+          },
+          "requested_limits": {
+            "$ref": "#/components/schemas/RequestedLimits"
+          }
+        }
+      },
+      "RequestedLimits": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "Each value can only lower the corresponding system-governed ceiling.",
+        "properties": {
+          "wall_time_ms": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "max_source_bytes": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "max_nesting_depth": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "max_steps": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "max_iterations": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "max_result_rows": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "max_response_bytes": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "Session": {
+        "type": "object",
+        "required": [
+          "id",
+          "tenant_id",
+          "ontology_id",
+          "snapshot_id",
+          "account_id",
+          "created_at",
+          "last_activity_at",
+          "lifecycle_status",
+          "lifecycle_version"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/UUID"
+          },
+          "tenant_id": {
+            "$ref": "#/components/schemas/UUID"
+          },
+          "ontology_id": {
+            "$ref": "#/components/schemas/UUID"
+          },
+          "snapshot_id": {
+            "$ref": "#/components/schemas/UUID"
+          },
+          "account_id": {
+            "$ref": "#/components/schemas/UUID"
+          },
+          "created_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "last_activity_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "lifecycle_status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "closed",
+              "deleting",
+              "deleted"
+            ]
+          },
+          "lifecycle_version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "expires_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "closed_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "deleted_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        }
+      },
+      "SessionDetail": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Session"
+          },
+          {
+            "type": "object",
+            "required": [
+              "executions",
+              "complete",
+              "next_cursor"
+            ],
+            "properties": {
+              "executions": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ExecutionReference"
+                }
+              },
+              "complete": {
+                "type": "boolean"
+              },
+              "next_cursor": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 4096
+              }
+            }
+          }
+        ]
+      },
+      "ExecutionReference": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "status",
+          "submitted_at"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/UUID"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ExecutionStatus"
+          },
+          "submitted_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          }
+        }
+      },
+      "IntValue": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "$kamaru",
+          "v",
+          "value"
+        ],
+        "properties": {
+          "$kamaru": {
+            "const": "int64"
+          },
+          "v": {
+            "const": 1
+          },
+          "value": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]*)$",
+            "description": "Signed 64-bit decimal value; tagged to avoid JSON precision loss"
+          }
+        },
+        "description": "All DSL integers use this representation at the external JSON boundary."
+      },
+      "DSLValue": {
+        "description": "Versioned DSL value. Null, booleans, strings, lists, and string-keyed maps use their ordinary JSON forms. Integers use IntValue. Entity, RDF, artifact, overlay, assertion, graph, and reasoning values use the exact tagged forms in their owning value contracts. A source map cannot use the reserved $kamaru key to forge a typed value. The generic object branch admits the separately versioned typed-value contracts.",
+        "anyOf": [
+          {
+            "type": "null"
+          },
+          {
+            "type": "boolean"
+          },
+          {
+            "type": "string"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DSLValue"
+            }
+          },
+          {
+            "$ref": "#/components/schemas/IntValue"
+          },
+          {
+            "type": "object"
+          }
+        ]
+      },
+      "ArtifactReference": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "$kamaru",
+          "v",
+          "id"
+        ],
+        "properties": {
+          "$kamaru": {
+            "const": "artifact"
+          },
+          "v": {
+            "const": 1
+          },
+          "id": {
+            "$ref": "#/components/schemas/UUID"
+          }
+        }
+      },
+      "SafeError": {
+        "type": "object",
+        "required": [
+          "code",
+          "message",
+          "details"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "phase": {
+            "type": "string",
+            "enum": [
+              "parse",
+              "validation",
+              "execution",
+              "authorization",
+              "storage",
+              "reasoning",
+              "provider",
+              "cancellation"
+            ]
+          },
+          "details": {
+            "type": "object",
+            "description": "Bounded non-sensitive structured details, including source line/column where available"
+          },
+          "location": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "line",
+              "column"
+            ],
+            "properties": {
+              "line": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "column": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        }
+      },
+      "ResourceMetadata": {
+        "type": "object",
+        "description": "Actual consumed resources; domain operations may add namespaced measurements compatibly.",
+        "properties": {
+          "steps": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "iterations": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "result_rows": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "response_bytes": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "queue_wait_ms": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "wall_time_ms": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "PublicError": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "code",
+          "message",
+          "details",
+          "request_id"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "enum": [
+              "malformed_request",
+              "invalid_credentials",
+              "forbidden",
+              "not_found",
+              "conflict",
+              "idempotency_conflict",
+              "payload_too_large",
+              "unsupported_media_type",
+              "validation_error",
+              "dsl_parse_error",
+              "dsl_validation_error",
+              "quota_exceeded",
+              "rate_limit_exceeded",
+              "internal_error",
+              "execution_cancelled",
+              "execution_timed_out",
+              "result_too_large"
+            ]
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048
+          },
+          "details": {
+            "type": "object",
+            "description": "Bounded non-sensitive structured error details"
+          },
+          "request_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "audit_id": {
+            "$ref": "#/components/schemas/UUID",
+            "description": "Present only when a tenant-scoped audit event was recorded"
+          }
+        }
+      },
+      "ErrorEnvelope": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "$ref": "#/components/schemas/PublicError"
+          }
+        }
+      },
+      "SessionLifecycleRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "expected_lifecycle_version"
+        ],
+        "properties": {
+          "expected_lifecycle_version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      },
+      "ExecutionState": {
+        "type": "object",
+        "required": [
+          "id",
+          "session_id",
+          "snapshot_id",
+          "status",
+          "submitted_at",
+          "audit_id"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/UUID"
+          },
+          "session_id": {
+            "$ref": "#/components/schemas/UUID"
+          },
+          "snapshot_id": {
+            "$ref": "#/components/schemas/UUID"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ExecutionStatus"
+          },
+          "submitted_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "started_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "ended_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "audit_id": {
+            "$ref": "#/components/schemas/UUID"
+          }
+        },
+        "description": "Mutation-safe state projection. It never includes result, artifact, terminal safe-error, or resource detail."
+      },
+      "ExecutionDetail": {
+        "type": "object",
+        "required": [
+          "id",
+          "session_id",
+          "snapshot_id",
+          "status",
+          "submitted_at",
+          "audit_id"
+        ],
+        "properties": {
+          "id": {
+            "$ref": "#/components/schemas/UUID"
+          },
+          "session_id": {
+            "$ref": "#/components/schemas/UUID"
+          },
+          "snapshot_id": {
+            "$ref": "#/components/schemas/UUID"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ExecutionStatus"
+          },
+          "submitted_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "started_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "ended_at": {
+            "$ref": "#/components/schemas/Timestamp"
+          },
+          "audit_id": {
+            "$ref": "#/components/schemas/UUID"
+          },
+          "result": {
+            "$ref": "#/components/schemas/DSLValue",
+            "description": "Present only for succeeded executions"
+          },
+          "artifacts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ArtifactReference"
+            },
+            "description": "Present for succeeded executions; empty when no artifacts were retained"
+          },
+          "error": {
+            "$ref": "#/components/schemas/SafeError",
+            "description": "Present for failed, cancelled, and timed_out executions"
+          },
+          "resources": {
+            "$ref": "#/components/schemas/ResourceMetadata"
+          }
+        },
+        "description": "Read-authorized execution detail. Terminal fields are required according to status.",
+        "allOf": [
+          {
+            "if": {
+              "required": [
+                "status"
+              ],
+              "properties": {
+                "status": {
+                  "const": "succeeded"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "ended_at",
+                "result",
+                "artifacts",
+                "resources"
+              ]
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "status"
+              ],
+              "properties": {
+                "status": {
+                  "enum": [
+                    "failed",
+                    "cancelled",
+                    "timed_out"
+                  ]
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "ended_at",
+                "error",
+                "resources"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

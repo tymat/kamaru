@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kamaru.dev/schemas/deployment-plan-v1.schema.json",
+  "title": "Kamaru Deployment Plan, Version 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "deployment_id", "created_at", "server", "tenant", "api", "bundle", "actions", "plan_digest"],
+  "properties": {
+    "schema_version": {"const": "kamaru.deployment-plan/v1"},
+    "deployment_id": {"$ref": "#/$defs/uuid"},
+    "created_at": {"type": "string", "format": "date-time"},
+    "server": {"type": "string", "format": "uri"},
+    "tenant": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "slug"],
+      "properties": {
+        "id": {"$ref": "#/$defs/uuid"},
+        "slug": {"type": "string", "minLength": 1}
+      }
+    },
+    "api": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "dsl_version", "ast_version", "rule_version"],
+      "properties": {
+        "version": {"const": "1"},
+        "dsl_version": {"const": 1},
+        "ast_version": {"const": 1},
+        "rule_version": {"const": 1}
+      }
+    },
+    "bundle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "digest", "files"],
+      "properties": {
+        "name": {"type": "string"},
+        "digest": {"$ref": "#/$defs/sha256"},
+        "files": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "sha256", "bytes"],
+            "properties": {
+              "path": {"type": "string", "minLength": 1, "maxLength": 512},
+              "sha256": {"$ref": "#/$defs/sha256"},
+              "bytes": {"type": "integer", "minimum": 0}
+            }
+          }
+        }
+      }
+    },
+    "actions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {"$ref": "#/$defs/action"}
+    },
+    "plan_digest": {"$ref": "#/$defs/sha256"}
+  },
+  "$defs": {
+    "uuid": {"type": "string", "format": "uuid"},
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "diagnostic": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message"],
+      "properties": {
+        "code": {"type": "string"},
+        "message": {"type": "string"},
+        "resource_key": {"type": "string"},
+        "location": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["line", "column"],
+          "properties": {
+            "line": {"type": "integer", "minimum": 1},
+            "column": {"type": "integer", "minimum": 1}
+          }
+        },
+        "details": {"type": "object"}
+      }
+    },
+    "actionState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "validation_digest", "validation_expires_at", "upload_id", "resource_id", "result", "request_ids", "audit_ids", "error", "updated_at"],
+      "properties": {
+        "status": {"enum": ["pending", "uploading", "waiting", "succeeded", "skipped", "failed"]},
+        "validation_digest": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$", "description": "Exact-content-bound server validation ticket; never refreshed in place."},
+        "validation_expires_at": {"type": ["string", "null"], "format": "date-time", "description": "Expiry returned with the accepted ticket; expiry requires a newly validated plan."},
+        "upload_id": {"type": ["string", "null"], "format": "uuid"},
+        "resource_id": {"type": ["string", "null"], "format": "uuid"},
+        "result": {
+          "type": ["object", "null"],
+          "description": "Last verified safe server resource/status projection with exact returned identity, versions, digests, and lifecycle; never inline source, RDF, or secrets."
+        },
+        "request_ids": {"type": "array", "items": {"type": "string"}, "uniqueItems": true},
+        "audit_ids": {"type": "array", "items": {"$ref": "#/$defs/uuid"}, "uniqueItems": true},
+        "error": {
+          "oneOf": [
+            {"$ref": "#/$defs/diagnostic"},
+            {"type": "null"}
+          ]
+        },
+        "updated_at": {"type": ["string", "null"], "format": "date-time"}
+      }
+    },
+    "action": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ordinal", "key", "kind", "operation", "idempotency_key", "dependencies", "request", "input_digest", "expected_version", "validation", "state"],
+      "properties": {
+        "ordinal": {"type": "integer", "minimum": 1},
+        "key": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,63}$"},
+        "kind": {"enum": ["ontology", "snapshot", "access_pattern", "reasoning_rule", "role", "policy", "default_snapshot"]},
+        "operation": {"enum": ["create", "import", "publish", "select_default", "none", "conflict"]},
+        "idempotency_key": {"type": "string", "pattern": "^kamaru-deploy-v1:[0-9a-f-]{36}:[1-9][0-9]*$"},
+        "dependencies": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,63}$"}
+        },
+        "request": {
+          "type": "object",
+          "description": "Resolved non-secret metadata and identities only; never inline DSL/rule/RDF source or credentials."
+        },
+        "input_digest": {"$ref": "#/$defs/sha256"},
+        "expected_version": {"type": ["integer", "null"], "minimum": 0},
+        "validation": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["scope", "content_digest", "validator_versions", "diagnostics"],
+          "properties": {
+            "scope": {"enum": ["complete", "preflight_only", "deferred_to_apply", "not_applicable"]},
+            "content_digest": {"$ref": "#/$defs/sha256"},
+            "validator_versions": {"type": "object", "additionalProperties": {"type": "string"}},
+            "diagnostics": {"type": "array", "items": {"$ref": "#/$defs/diagnostic"}}
+          }
+        },
+        "state": {"$ref": "#/$defs/actionState"}
+      }
+    }
+  }
+}

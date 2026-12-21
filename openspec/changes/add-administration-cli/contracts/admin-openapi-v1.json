@@ -1,0 +1,635 @@
+{
+  "openapi": "3.1.0",
+  "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
+  "info": {
+    "title": "Kamaru Administration API",
+    "version": "1.0.0",
+    "description": "Normative deployment-facing administration contract. All routes require a delegated bearer API token. JSON errors use the shared Error schema. Mutations require Idempotency-Key. Validation is non-mutating. Snapshot preflight is not RDF validation. Cross-tenant and nonexistent resources use non-disclosing 404 outcomes after authentication. Exact resource identity and current expected versions are mandatory where applicable."
+  },
+  "servers": [{"url": "/"}],
+  "security": [{"bearerAuth": []}],
+  "x-error-status-codes": {
+    "400": ["invalid_request", "invalid_content_digest", "tenant_mismatch", "incompatible_version"],
+    "401": ["invalid_credentials"],
+    "403": ["authorization_denied"],
+    "404": ["resource_not_found"],
+    "409": ["idempotency_conflict", "resource_conflict", "expected_version_conflict", "upload_expired", "upload_consumed", "snapshot_not_ready"],
+    "413": ["payload_too_large"],
+    "415": ["unsupported_media_type"],
+    "422": ["validation_failed", "dsl_parse_error", "dsl_validation_error", "invalid_validation_digest"],
+    "429": ["rate_limited"],
+    "500": ["internal_error"],
+    "503": ["service_unavailable"]
+  },
+  "paths": {
+    "/api/v1/admin/metadata": {
+      "get": {
+        "operationId": "getAdministrationMetadata",
+        "tags": ["metadata"],
+        "summary": "Return authenticated tenant and supported administration versions/limits",
+        "responses": {
+          "200": {"description": "Target metadata", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Metadata"}}}},
+          "default": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/api/v1/admin/ontologies": {
+      "get": {
+        "operationId": "findAdministrationOntologies",
+        "x-operation-capability": "ontologies.read plus applicable ontology policy",
+        "parameters": [
+          {"name": "name", "in": "query", "required": false, "schema": {"$ref": "#/components/schemas/NormalizedName"}},
+          {"name": "cursor", "in": "query", "required": false, "schema": {"type": "string"}},
+          {"name": "limit", "in": "query", "required": false, "schema": {"type": "integer", "minimum": 1}}
+        ],
+        "responses": {
+          "200": {"description": "Bounded tenant-scoped ontology page", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/OntologyPage"}}}},
+          "default": {"$ref": "#/components/responses/Error"}
+        }
+      },
+      "post": {
+        "operationId": "createAdministrationOntology",
+        "x-operation-capability": "ontologies.import",
+        "parameters": [{"$ref": "#/components/parameters/IdempotencyKey"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/OntologyCreate"}}}},
+        "responses": {
+          "201": {"description": "Created ontology or original idempotent result", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Ontology"}}}},
+          "default": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/api/v1/admin/ontologies/{ontologyId}": {
+      "get": {
+        "operationId": "getAdministrationOntology",
+        "x-operation-capability": "ontologies.read plus applicable ontology policy",
+        "parameters": [{"$ref": "#/components/parameters/OntologyId"}],
+        "responses": {
+          "200": {"description": "Ontology and current default identity", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Ontology"}}}},
+          "default": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/api/v1/admin/ontologies/{ontologyId}/default": {
+      "post": {
+        "operationId": "selectAdministrationDefaultSnapshot",
+        "x-operation-capability": "ontologies.default.manage plus matching whole-ontology policy and expected ontology version",
+        "parameters": [{"$ref": "#/components/parameters/OntologyId"}, {"$ref": "#/components/parameters/IdempotencyKey"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/DefaultSelection"}}}},
+        "responses": {
+          "200": {"description": "Committed or original idempotent default selection", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Ontology"}}}},
+          "default": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/api/v1/admin/snapshot-uploads": {
+      "post": {
+        "operationId": "stageAdministrationSnapshotUpload",
+        "x-operation-capability": "ontologies.import",
+        "parameters": [{"$ref": "#/components/parameters/IdempotencyKey"}, {"$ref": "#/components/parameters/ContentDigest"}],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "text/turtle": {"schema": {"type": "string", "format": "binary"}},
+            "application/n-triples": {"schema": {"type": "string", "format": "binary"}},
+            "application/rdf+xml": {"schema": {"type": "string", "format": "binary"}}
+          }
+        },
+        "responses": {
+          "201": {"description": "Staged original bytes; preflight only", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SnapshotUpload"}}}},
+          "default": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/api/v1/admin/snapshots": {
+      "post": {
+        "operationId": "importAdministrationSnapshot",
+        "x-operation-capability": "ontologies.import",
+        "parameters": [{"$ref": "#/components/parameters/IdempotencyKey"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/SnapshotImport"}}}},
+        "responses": {
+          "202": {"description": "Accepted snapshot or original idempotent import", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Snapshot"}}}},
+          "default": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/api/v1/admin/snapshots/{snapshotId}": {
+      "get": {
+        "operationId": "getAdministrationSnapshot",
+        "x-operation-capability": "ontologies.read plus applicable ontology policy",
+        "parameters": [{"$ref": "#/components/parameters/SnapshotId"}],
+        "responses": {
+          "200": {"description": "Actual snapshot lifecycle and safe diagnostics", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Snapshot"}}}},
+          "default": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/api/v1/admin/access-patterns": {
+      "get": {
+        "operationId": "findExactAdministrationAccessPattern",
+        "x-operation-capability": "definitions.publish",
+        "parameters": [
+          {"name": "ontology_id", "in": "query", "required": true, "schema": {"$ref": "#/components/schemas/Uuid"}},
+          {"name": "name", "in": "query", "required": true, "schema": {"$ref": "#/components/schemas/NormalizedName"}},
+          {"name": "version", "in": "query", "required": true, "schema": {"$ref": "#/components/schemas/PositiveVersion"}}
+        ],
+        "responses": {
+          "200": {"description": "Zero or one exact immutable definition", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AccessPatternPage"}}}},
+          "default": {"$ref": "#/components/responses/Error"}
+        }
+      },
+      "post": {
+        "operationId": "publishAdministrationAccessPattern",
+        "x-operation-capability": "definitions.publish",
+        "parameters": [{"$ref": "#/components/parameters/IdempotencyKey"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AccessPatternPublication"}}}},
+        "responses": {
+          "201": {"description": "Published or original idempotent immutable version", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AccessPattern"}}}},
+          "default": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/api/v1/admin/access-patterns/validate": {
+      "post": {
+        "operationId": "validateAdministrationAccessPattern",
+        "x-operation-capability": "definitions.publish",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/AccessPatternInput"}}}},
+        "responses": {
+          "200": {"description": "Complete static validation result without publication", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ValidationResult"}}}},
+          "default": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/api/v1/admin/reasoning-rules": {
+      "get": {
+        "operationId": "findExactAdministrationReasoningRule",
+        "x-operation-capability": "definitions.publish",
+        "parameters": [
+          {"name": "ontology_id", "in": "query", "required": true, "schema": {"$ref": "#/components/schemas/Uuid"}},
+          {"name": "name", "in": "query", "required": true, "schema": {"$ref": "#/components/schemas/NormalizedName"}},
+          {"name": "version", "in": "query", "required": true, "schema": {"$ref": "#/components/schemas/PositiveVersion"}}
+        ],
+        "responses": {
+          "200": {"description": "Zero or one exact immutable rule", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ReasoningRulePage"}}}},
+          "default": {"$ref": "#/components/responses/Error"}
+        }
+      },
+      "post": {
+        "operationId": "publishAdministrationReasoningRule",
+        "x-operation-capability": "definitions.publish",
+        "parameters": [{"$ref": "#/components/parameters/IdempotencyKey"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ReasoningRulePublication"}}}},
+        "responses": {
+          "201": {"description": "Published or original idempotent immutable rule", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ReasoningRule"}}}},
+          "default": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/api/v1/admin/reasoning-rules/validate": {
+      "post": {
+        "operationId": "validateAdministrationReasoningRule",
+        "x-operation-capability": "definitions.publish",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ReasoningRuleInput"}}}},
+        "responses": {
+          "200": {"description": "Complete rule safety/compilation result without publication", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ValidationResult"}}}},
+          "default": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/api/v1/admin/roles": {
+      "get": {
+        "operationId": "findExactAdministrationRole",
+        "x-operation-capability": "roles.manage",
+        "parameters": [
+          {"name": "name", "in": "query", "required": true, "schema": {"$ref": "#/components/schemas/NormalizedName"}},
+          {"name": "version", "in": "query", "required": true, "schema": {"$ref": "#/components/schemas/PositiveVersion"}}
+        ],
+        "responses": {
+          "200": {"description": "Zero or one exact immutable role version", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RolePage"}}}},
+          "default": {"$ref": "#/components/responses/Error"}
+        }
+      },
+      "post": {
+        "operationId": "publishAdministrationRole",
+        "x-operation-capability": "roles.manage",
+        "parameters": [{"$ref": "#/components/parameters/IdempotencyKey"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RolePublication"}}}},
+        "responses": {
+          "201": {"description": "Published or original idempotent immutable role version", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Role"}}}},
+          "default": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/api/v1/admin/roles/validate": {
+      "post": {
+        "operationId": "validateAdministrationRole",
+        "x-operation-capability": "roles.manage",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/RoleInput"}}}},
+        "responses": {
+          "200": {"description": "Complete role validation result without publication", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ValidationResult"}}}},
+          "default": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/api/v1/admin/policies": {
+      "get": {
+        "operationId": "getCurrentAdministrationPolicy",
+        "x-operation-capability": "policies.manage",
+        "parameters": [{"name": "ontology_id", "in": "query", "required": true, "schema": {"$ref": "#/components/schemas/Uuid"}}],
+        "responses": {
+          "200": {"description": "Current version zero/empty when no policy exists", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PolicyCurrent"}}}},
+          "default": {"$ref": "#/components/responses/Error"}
+        }
+      },
+      "post": {
+        "operationId": "publishAdministrationPolicy",
+        "x-operation-capability": "policies.manage",
+        "parameters": [{"$ref": "#/components/parameters/IdempotencyKey"}],
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PolicyPublication"}}}},
+        "responses": {
+          "201": {"description": "Published or original idempotent immutable policy version", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Policy"}}}},
+          "default": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    },
+    "/api/v1/admin/policies/validate": {
+      "post": {
+        "operationId": "validateAdministrationPolicy",
+        "x-operation-capability": "policies.manage",
+        "requestBody": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/PolicyInput"}}}},
+        "responses": {
+          "200": {"description": "Complete desired policy validation result without publication", "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ValidationResult"}}}},
+          "default": {"$ref": "#/components/responses/Error"}
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {"type": "http", "scheme": "bearer", "bearerFormat": "Kamaru API token"}
+    },
+    "parameters": {
+      "IdempotencyKey": {
+        "name": "Idempotency-Key", "in": "header", "required": true,
+        "description": "Bounded ASCII key scoped to tenant/account/token/operation/resource and exact request fingerprint.",
+        "schema": {"type": "string", "minLength": 1, "maxLength": 255, "pattern": "^[!-~]+$"}
+      },
+      "ContentDigest": {
+        "name": "Content-Digest", "in": "header", "required": true,
+        "description": "RFC 9530 sha-256 content digest, for example sha-256=:base64-encoded-digest:.",
+        "schema": {"type": "string", "pattern": "^sha-256=:[A-Za-z0-9+/]{43}=:$"}
+      },
+      "OntologyId": {"name": "ontologyId", "in": "path", "required": true, "schema": {"$ref": "#/components/schemas/Uuid"}},
+      "SnapshotId": {"name": "snapshotId", "in": "path", "required": true, "schema": {"$ref": "#/components/schemas/Uuid"}}
+    },
+    "responses": {
+      "Error": {
+        "description": "Safe stable error according to x-error-status-codes; no stacktrace, secret, source/RDF body, or host path.",
+        "headers": {"Retry-After": {"required": false, "description": "Present for retryable admission/service delays when known.", "schema": {"type": "string"}}},
+        "content": {"application/json": {"schema": {"$ref": "#/components/schemas/ErrorEnvelope"}}}
+      }
+    },
+    "schemas": {
+      "Uuid": {"type": "string", "format": "uuid"},
+      "Sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+      "NullableSha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"},
+      "NormalizedName": {"type": "string", "pattern": "^[a-z][a-z0-9]*([._-][a-z0-9]+)*$"},
+      "PositiveVersion": {"type": "integer", "minimum": 1},
+      "Capability": {"type": "string", "pattern": "^[a-z][a-z0-9_]*\\.[a-z][a-z0-9_.]*$"},
+      "Timestamp": {"type": "string", "format": "date-time"},
+      "ErrorEnvelope": {
+        "type": "object", "additionalProperties": false, "required": ["error"],
+        "properties": {
+          "error": {
+            "type": "object", "additionalProperties": false,
+            "required": ["code", "message", "details", "request_id", "audit_id"],
+            "properties": {
+              "code": {"enum": ["invalid_request", "invalid_content_digest", "tenant_mismatch", "incompatible_version", "invalid_credentials", "authorization_denied", "resource_not_found", "idempotency_conflict", "resource_conflict", "expected_version_conflict", "upload_expired", "upload_consumed", "snapshot_not_ready", "payload_too_large", "unsupported_media_type", "validation_failed", "dsl_parse_error", "dsl_validation_error", "invalid_validation_digest", "rate_limited", "internal_error", "service_unavailable"]},
+              "message": {"type": "string"},
+              "details": {"type": "object"},
+              "request_id": {"type": "string"},
+              "audit_id": {"type": ["string", "null"], "format": "uuid"}
+            }
+          }
+        }
+      },
+      "Metadata": {
+        "type": "object", "additionalProperties": false,
+        "required": ["tenant", "api_version", "dsl_version", "ast_version", "rule_version", "capabilities", "limits"],
+        "properties": {
+          "tenant": {"type": "object", "additionalProperties": false, "required": ["id", "slug"], "properties": {"id": {"$ref": "#/components/schemas/Uuid"}, "slug": {"type": "string"}}},
+          "api_version": {"const": "1"},
+          "dsl_version": {"const": 1},
+          "ast_version": {"const": 1},
+          "rule_version": {"const": 1},
+          "capabilities": {"type": "array", "items": {"$ref": "#/components/schemas/Capability"}, "uniqueItems": true},
+          "limits": {
+            "type": "object", "additionalProperties": false,
+            "required": ["max_bundle_resources", "max_bundle_source_bytes", "max_definition_source_bytes", "max_rdf_upload_bytes", "max_name_bytes", "max_description_bytes"],
+            "properties": {
+              "max_bundle_resources": {"type": "integer", "minimum": 1},
+              "max_bundle_source_bytes": {"type": "integer", "minimum": 1},
+              "max_definition_source_bytes": {"type": "integer", "minimum": 1},
+              "max_rdf_upload_bytes": {"type": "integer", "minimum": 1},
+              "max_name_bytes": {"type": "integer", "minimum": 1},
+              "max_description_bytes": {"type": "integer", "minimum": 1}
+            }
+          }
+        }
+      },
+      "OntologyCreate": {
+        "type": "object", "additionalProperties": false, "required": ["name"],
+        "properties": {"name": {"$ref": "#/components/schemas/NormalizedName"}}
+      },
+      "Ontology": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "name", "status", "version", "default_snapshot_id", "created_at", "updated_at", "audit_id"],
+        "properties": {
+          "id": {"$ref": "#/components/schemas/Uuid"},
+          "name": {"$ref": "#/components/schemas/NormalizedName"},
+          "status": {"enum": ["enabled", "disabled"]},
+          "version": {"type": "integer", "minimum": 0},
+          "default_snapshot_id": {"type": ["string", "null"], "format": "uuid"},
+          "created_at": {"$ref": "#/components/schemas/Timestamp"},
+          "updated_at": {"$ref": "#/components/schemas/Timestamp"},
+          "audit_id": {"type": ["string", "null"], "format": "uuid"}
+        }
+      },
+      "OntologyPage": {
+        "type": "object", "additionalProperties": false, "required": ["items", "next_cursor"],
+        "properties": {"items": {"type": "array", "items": {"$ref": "#/components/schemas/Ontology"}}, "next_cursor": {"type": ["string", "null"]}}
+      },
+      "DefaultSelection": {
+        "type": "object", "additionalProperties": false, "required": ["snapshot_id", "expected_version"],
+        "properties": {"snapshot_id": {"$ref": "#/components/schemas/Uuid"}, "expected_version": {"type": "integer", "minimum": 0}}
+      },
+      "SnapshotUpload": {
+        "type": "object", "additionalProperties": false,
+        "required": ["upload_id", "media_type", "original_sha256", "bytes", "scope", "expires_at"],
+        "properties": {
+          "upload_id": {"$ref": "#/components/schemas/Uuid"},
+          "media_type": {"enum": ["text/turtle", "application/n-triples", "application/rdf+xml"]},
+          "original_sha256": {"$ref": "#/components/schemas/Sha256"},
+          "bytes": {"type": "integer", "minimum": 0},
+          "scope": {"const": "preflight_only"},
+          "expires_at": {"$ref": "#/components/schemas/Timestamp"}
+        }
+      },
+      "SnapshotImport": {
+        "type": "object", "additionalProperties": false, "required": ["ontology_id", "upload_id"],
+        "properties": {"ontology_id": {"$ref": "#/components/schemas/Uuid"}, "upload_id": {"$ref": "#/components/schemas/Uuid"}}
+      },
+      "Snapshot": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "ontology_id", "version", "status", "media_type", "original_sha256", "content_sha256", "bytes", "triple_count", "diagnostics", "created_at", "ready_at", "audit_id"],
+        "properties": {
+          "id": {"$ref": "#/components/schemas/Uuid"},
+          "ontology_id": {"$ref": "#/components/schemas/Uuid"},
+          "version": {"$ref": "#/components/schemas/PositiveVersion"},
+          "status": {"enum": ["uploading", "processing", "ready", "failed"]},
+          "media_type": {"const": "application/n-quads"},
+          "original_sha256": {"$ref": "#/components/schemas/Sha256"},
+          "content_sha256": {"$ref": "#/components/schemas/NullableSha256"},
+          "bytes": {"type": ["integer", "null"], "minimum": 0},
+          "triple_count": {"type": ["integer", "null"], "minimum": 0},
+          "diagnostics": {"type": "array", "items": {"$ref": "#/components/schemas/Diagnostic"}},
+          "created_at": {"$ref": "#/components/schemas/Timestamp"},
+          "ready_at": {"type": ["string", "null"], "format": "date-time"},
+          "audit_id": {"type": ["string", "null"], "format": "uuid"}
+        }
+      },
+      "AccessPatternInput": {
+        "type": "object", "additionalProperties": false,
+        "required": ["ontology_id", "name", "version", "description", "parameter_schema", "source"],
+        "properties": {
+          "ontology_id": {"$ref": "#/components/schemas/Uuid"},
+          "name": {"$ref": "#/components/schemas/NormalizedName"},
+          "version": {"$ref": "#/components/schemas/PositiveVersion"},
+          "description": {"type": "string"},
+          "parameter_schema": {"type": "object"},
+          "source": {"type": "string", "contentEncoding": "utf-8"}
+        }
+      },
+      "AccessPatternPublication": {
+        "type": "object", "additionalProperties": false,
+        "required": ["ontology_id", "name", "version", "description", "parameter_schema", "source", "validation_digest"],
+        "properties": {
+          "ontology_id": {"$ref": "#/components/schemas/Uuid"},
+          "name": {"$ref": "#/components/schemas/NormalizedName"},
+          "version": {"$ref": "#/components/schemas/PositiveVersion"},
+          "description": {"type": "string"},
+          "parameter_schema": {"type": "object"},
+          "source": {"type": "string", "contentEncoding": "utf-8"},
+          "validation_digest": {"$ref": "#/components/schemas/Sha256", "description": "Server-issued expiring validation ticket; exact normalized request/source, validator versions, tenant/ontology, and ticket identity must match. Change or expiry requires fresh validation."}
+        }
+      },
+      "AccessPattern": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "ontology_id", "name", "version", "description", "parameter_schema", "source_sha256", "ast_sha256", "dsl_version", "ast_version", "required_capabilities", "publisher_account_id", "created_at", "audit_id"],
+        "properties": {
+          "id": {"$ref": "#/components/schemas/Uuid"},
+          "ontology_id": {"$ref": "#/components/schemas/Uuid"},
+          "name": {"$ref": "#/components/schemas/NormalizedName"},
+          "version": {"$ref": "#/components/schemas/PositiveVersion"},
+          "description": {"type": "string"},
+          "parameter_schema": {"type": "object"},
+          "source_sha256": {"$ref": "#/components/schemas/Sha256"},
+          "ast_sha256": {"$ref": "#/components/schemas/Sha256"},
+          "dsl_version": {"const": 1},
+          "ast_version": {"const": 1},
+          "required_capabilities": {"type": "array", "items": {"$ref": "#/components/schemas/Capability"}, "uniqueItems": true},
+          "publisher_account_id": {"$ref": "#/components/schemas/Uuid"},
+          "created_at": {"$ref": "#/components/schemas/Timestamp"},
+          "audit_id": {"$ref": "#/components/schemas/Uuid"}
+        }
+      },
+      "AccessPatternPage": {
+        "type": "object", "additionalProperties": false, "required": ["items"],
+        "properties": {"items": {"type": "array", "maxItems": 1, "items": {"$ref": "#/components/schemas/AccessPattern"}}}
+      },
+      "ReasoningRuleInput": {
+        "type": "object", "additionalProperties": false,
+        "required": ["ontology_id", "name", "version", "description", "source"],
+        "properties": {
+          "ontology_id": {"$ref": "#/components/schemas/Uuid"},
+          "name": {"$ref": "#/components/schemas/NormalizedName"},
+          "version": {"$ref": "#/components/schemas/PositiveVersion"},
+          "description": {"type": "string"},
+          "source": {"type": "string", "contentEncoding": "utf-8"}
+        }
+      },
+      "ReasoningRulePublication": {
+        "type": "object", "additionalProperties": false,
+        "required": ["ontology_id", "name", "version", "description", "source", "validation_digest"],
+        "properties": {
+          "ontology_id": {"$ref": "#/components/schemas/Uuid"},
+          "name": {"$ref": "#/components/schemas/NormalizedName"},
+          "version": {"$ref": "#/components/schemas/PositiveVersion"},
+          "description": {"type": "string"},
+          "source": {"type": "string", "contentEncoding": "utf-8"},
+          "validation_digest": {"$ref": "#/components/schemas/Sha256", "description": "Server-issued expiring validation ticket; exact normalized request/source, validator versions, tenant/ontology, and ticket identity must match. Change or expiry requires fresh validation."}
+        }
+      },
+      "ReasoningRule": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "ontology_id", "name", "version", "description", "source_sha256", "ast_sha256", "rule_version", "ast_version", "adapter", "publisher_account_id", "created_at", "audit_id"],
+        "properties": {
+          "id": {"$ref": "#/components/schemas/Uuid"},
+          "ontology_id": {"$ref": "#/components/schemas/Uuid"},
+          "name": {"$ref": "#/components/schemas/NormalizedName"},
+          "version": {"$ref": "#/components/schemas/PositiveVersion"},
+          "description": {"type": "string"},
+          "source_sha256": {"$ref": "#/components/schemas/Sha256"},
+          "ast_sha256": {"$ref": "#/components/schemas/Sha256"},
+          "rule_version": {"const": 1},
+          "ast_version": {"const": 1},
+          "adapter": {"type": "object", "additionalProperties": false, "required": ["name", "version", "interchange_version"], "properties": {"name": {"type": "string"}, "version": {"type": "string"}, "interchange_version": {"type": "integer", "minimum": 1}}},
+          "publisher_account_id": {"$ref": "#/components/schemas/Uuid"},
+          "created_at": {"$ref": "#/components/schemas/Timestamp"},
+          "audit_id": {"$ref": "#/components/schemas/Uuid"}
+        }
+      },
+      "ReasoningRulePage": {
+        "type": "object", "additionalProperties": false, "required": ["items"],
+        "properties": {"items": {"type": "array", "maxItems": 1, "items": {"$ref": "#/components/schemas/ReasoningRule"}}}
+      },
+      "RoleInput": {
+        "type": "object", "additionalProperties": false,
+        "required": ["name", "version", "description", "capabilities"],
+        "properties": {
+          "name": {"$ref": "#/components/schemas/NormalizedName"},
+          "version": {"$ref": "#/components/schemas/PositiveVersion"},
+          "description": {"type": "string"},
+          "template_id": {"type": ["string", "null"]},
+          "capabilities": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/components/schemas/Capability"}}
+        }
+      },
+      "RolePublication": {
+        "type": "object", "additionalProperties": false,
+        "required": ["name", "version", "description", "capabilities", "validation_digest"],
+        "properties": {
+          "name": {"$ref": "#/components/schemas/NormalizedName"},
+          "version": {"$ref": "#/components/schemas/PositiveVersion"},
+          "description": {"type": "string"},
+          "template_id": {"type": ["string", "null"]},
+          "capabilities": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/components/schemas/Capability"}},
+          "validation_digest": {"$ref": "#/components/schemas/Sha256", "description": "Server-issued expiring validation ticket; exact normalized request/source, validator versions, tenant/ontology, and ticket identity must match. Change or expiry requires fresh validation."}
+        }
+      },
+      "Role": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "role_id", "name", "version", "description", "capabilities", "content_sha256", "status", "created_at", "audit_id"],
+        "properties": {
+          "id": {"$ref": "#/components/schemas/Uuid"},
+          "role_id": {"$ref": "#/components/schemas/Uuid"},
+          "name": {"$ref": "#/components/schemas/NormalizedName"},
+          "version": {"$ref": "#/components/schemas/PositiveVersion"},
+          "description": {"type": "string"},
+          "capabilities": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/components/schemas/Capability"}},
+          "content_sha256": {"$ref": "#/components/schemas/Sha256"},
+          "status": {"enum": ["enabled", "disabled"]},
+          "created_at": {"$ref": "#/components/schemas/Timestamp"},
+          "audit_id": {"$ref": "#/components/schemas/Uuid"}
+        }
+      },
+      "RolePage": {
+        "type": "object", "additionalProperties": false, "required": ["items"],
+        "properties": {"items": {"type": "array", "maxItems": 1, "items": {"$ref": "#/components/schemas/Role"}}}
+      },
+      "RoleVersionReference": {
+        "type": "object", "additionalProperties": false, "required": ["name", "version"],
+        "properties": {"name": {"$ref": "#/components/schemas/NormalizedName"}, "version": {"$ref": "#/components/schemas/PositiveVersion"}}
+      },
+      "PolicyRuleInput": {
+        "type": "object", "additionalProperties": false, "required": ["effect", "capabilities"],
+        "properties": {
+          "effect": {"enum": ["allow", "deny"]},
+          "capabilities": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/components/schemas/Capability"}},
+          "role": {"$ref": "#/components/schemas/RoleVersionReference"},
+          "token_id": {"$ref": "#/components/schemas/Uuid"}
+        }
+      },
+      "PolicyRuleResult": {
+        "type": "object", "additionalProperties": false, "required": ["id", "effect", "capabilities"],
+        "properties": {
+          "id": {"$ref": "#/components/schemas/Uuid"},
+          "effect": {"enum": ["allow", "deny"]},
+          "capabilities": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"$ref": "#/components/schemas/Capability"}},
+          "role": {"$ref": "#/components/schemas/RoleVersionReference"},
+          "token_id": {"$ref": "#/components/schemas/Uuid"}
+        }
+      },
+      "PolicyInput": {
+        "type": "object", "additionalProperties": false, "required": ["ontology_id", "expected_version", "rules"],
+        "properties": {
+          "ontology_id": {"$ref": "#/components/schemas/Uuid"},
+          "expected_version": {"type": "integer", "minimum": 0},
+          "rules": {"type": "array", "items": {"$ref": "#/components/schemas/PolicyRuleInput"}}
+        }
+      },
+      "PolicyPublication": {
+        "type": "object", "additionalProperties": false, "required": ["ontology_id", "expected_version", "rules", "validation_digest"],
+        "properties": {
+          "ontology_id": {"$ref": "#/components/schemas/Uuid"},
+          "expected_version": {"type": "integer", "minimum": 0},
+          "rules": {"type": "array", "items": {"$ref": "#/components/schemas/PolicyRuleInput"}},
+          "validation_digest": {"$ref": "#/components/schemas/Sha256", "description": "Server-issued expiring validation ticket; exact normalized request/source, validator versions, tenant/ontology, and ticket identity must match. Change or expiry requires fresh validation."}
+        }
+      },
+      "Policy": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "ontology_id", "version", "rules", "content_sha256", "created_at", "audit_id"],
+        "properties": {
+          "id": {"$ref": "#/components/schemas/Uuid"},
+          "ontology_id": {"$ref": "#/components/schemas/Uuid"},
+          "version": {"$ref": "#/components/schemas/PositiveVersion"},
+          "rules": {"type": "array", "items": {"$ref": "#/components/schemas/PolicyRuleResult"}},
+          "content_sha256": {"$ref": "#/components/schemas/Sha256"},
+          "created_at": {"$ref": "#/components/schemas/Timestamp"},
+          "audit_id": {"$ref": "#/components/schemas/Uuid"}
+        }
+      },
+      "PolicyCurrent": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "ontology_id", "version", "rules", "content_sha256", "created_at", "audit_id"],
+        "properties": {
+          "id": {"type": ["string", "null"], "format": "uuid"},
+          "ontology_id": {"$ref": "#/components/schemas/Uuid"},
+          "version": {"type": "integer", "minimum": 0},
+          "rules": {"type": "array", "items": {"$ref": "#/components/schemas/PolicyRuleResult"}},
+          "content_sha256": {"$ref": "#/components/schemas/NullableSha256"},
+          "created_at": {"type": ["string", "null"], "format": "date-time"},
+          "audit_id": {"type": ["string", "null"], "format": "uuid"}
+        }
+      },
+      "ValidationResult": {
+        "type": "object", "additionalProperties": false,
+        "required": ["valid", "resource_kind", "scope", "validation_digest", "expires_at", "content_digest", "normalized_envelope", "required_capabilities", "validator_versions", "diagnostics"],
+        "properties": {
+          "valid": {"type": "boolean"},
+          "resource_kind": {"enum": ["access_pattern", "reasoning_rule", "role", "policy"]},
+          "scope": {"const": "complete"},
+          "validation_digest": {"$ref": "#/components/schemas/NullableSha256", "description": "Non-null only for valid content; identifies an unexpirable-by-client server ticket bound to exact normalized content and validator/tenant/ontology identities."},
+          "expires_at": {"type": ["string", "null"], "format": "date-time", "description": "UTC expiry of the server validation ticket; null when no usable digest is issued. Publication after this instant requires fresh validation."},
+          "content_digest": {"$ref": "#/components/schemas/Sha256"},
+          "normalized_envelope": {"type": "object", "description": "Normalized non-secret metadata and source/content digests, not inline source."},
+          "required_capabilities": {"type": "array", "items": {"$ref": "#/components/schemas/Capability"}, "uniqueItems": true},
+          "validator_versions": {"type": "object", "additionalProperties": {"type": "string"}},
+          "diagnostics": {"type": "array", "items": {"$ref": "#/components/schemas/Diagnostic"}}
+        }
+      },
+      "Diagnostic": {
+        "type": "object", "additionalProperties": false, "required": ["code", "message"],
+        "properties": {
+          "code": {"type": "string"},
+          "message": {"type": "string"},
+          "phase": {"type": "string"},
+          "location": {
+            "type": "object", "additionalProperties": false, "required": ["line", "column"],
+            "properties": {"line": {"type": "integer", "minimum": 1}, "column": {"type": "integer", "minimum": 1}}
+          },
+          "details": {"type": "object"}
+        }
+      }
+    }
+  }
+}
